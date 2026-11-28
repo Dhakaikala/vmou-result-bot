@@ -18,7 +18,6 @@ PROMO_FOOTER = "✅ VMOU KOTA की अपडेट सबसे पहले J
 
 STATE_FILE = "last_seen.json"
 
-# 5 core VMOU & Regional sources
 VMOU_SOURCES = [
     {"name": "VMOU Main Home & Notices", "url": "https://www.vmou.ac.in/"},
     {
@@ -26,16 +25,16 @@ VMOU_SOURCES = [
         "url": "https://www.vmou.ac.in/news",
     },
     {
-        "name": "VMOU Examination & Admit Card Updates",
-        "url": "https://www.vmou.ac.in/examination",
+        "name": "VMOU Online Results Portal",
+        "url": "https://online.vmou.ac.in/result.aspx",
     },
     {
-        "name": "VMOU Assignment & Practical Updates",
-        "url": "https://www.vmou.ac.in/assignments",
+        "name": "VMOU Online Student Portal",
+        "url": "https://online.vmou.ac.in/",
     },
     {
-        "name": "VMOU Regional Centres Directory & Notices",
-        "url": "https://www.vmou.ac.in/regional-centres",
+        "name": "RSCIT / RKCL Result Portal",
+        "url": "https://rkcl.vmou.ac.in/",
     },
 ]
 
@@ -80,12 +79,19 @@ SKIP_IMG_KEYWORDS = (
     "spinner",
     "loading",
     "spacer",
-    "banner-bg",
+    "banner",
+    "slider",
+    "carousel",
     "header",
     "footer",
+    "menu",
+    "nav",
+    "button",
+    "badge",
+    "flag",
+    "map",
 )
 
-# Strictly exclude non-student / administrative / junk items
 EXCLUDE_KEYWORDS = [
     "tender",
     "e-tender",
@@ -116,22 +122,28 @@ EXCLUDE_KEYWORDS = [
     "sign-in",
     "password",
     "forgot",
+    "about-us",
+    "about us",
+    "contact-us",
+    "contact us",
+    "vision",
+    "mission",
+    "organogram",
+    "acts",
+    "statutes",
+    "ordinance",
     "निविदा",
     "टेंडर",
     "भर्ती",
     "अवकाश",
+    "गोपनीयता",
 ]
 
-# Strictly include student-useful updates (results, admissions, forms, exams, regional orders)
-STUDENT_USEFUL_KEYWORDS = [
+STRICT_STUDENT_KEYWORDS = [
     "result",
     "results",
     "admission",
     "admissions",
-    "form",
-    "forms",
-    "apply",
-    "application",
     "exam",
     "examination",
     "admit",
@@ -145,16 +157,10 @@ STUDENT_USEFUL_KEYWORDS = [
     "practical",
     "practicals",
     "camp",
-    "regional",
     "regional centre",
     "regional center",
-    "order",
-    "orders",
-    "office order",
-    "circular",
-    "notice",
-    "notices",
-    "notification",
+    "regional office",
+    "regional",
     "mercy",
     "revaluation",
     "backlog",
@@ -165,19 +171,19 @@ STUDENT_USEFUL_KEYWORDS = [
     "migration",
     "degree",
     "marksheet",
-    "extend",
-    "extended",
+    "exam form",
+    "admission form",
+    "application form",
     "last date",
-    "student",
-    "students",
-    "course",
-    "courses",
-    "programme",
-    "program",
+    "extended",
+    "extend",
+    "office order",
+    "circular",
+    "notice",
+    "notification",
     "परिणाम",
     "रिजल्ट",
     "प्रवेश",
-    "आवेदन",
     "परीक्षा",
     "असाइनमेंट",
     "प्रायोगिक",
@@ -185,6 +191,7 @@ STUDENT_USEFUL_KEYWORDS = [
     "आदेश",
     "सूचना",
     "तिथि",
+    "आवेदन",
 ]
 
 _BOLD_UPPER = "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭"
@@ -290,39 +297,27 @@ def is_likely_ui_asset(url_str, alt_text=""):
   return any(bad in combined for bad in SKIP_IMG_KEYWORDS)
 
 
-def is_student_useful_item(title, url_str, kind):
-  combined = f"{clean_text(title).lower()} {clean_url(url_str).lower()}"
+def is_student_useful_item(title, url_str, kind, is_homepage=False):
+  t_clean = clean_text(title)
+  if len(t_clean) < 4:
+    return False
+
+  combined = f"{t_clean.lower()} {clean_url(url_str).lower()}"
   if any(bad in combined for bad in EXCLUDE_KEYWORDS):
     return False
-  # If it's a PDF/document or image, allow if it matches student/regional/notice terms
-  # or is hosted under uploads/notices/circulars/results/admissions/assignments/exams
-  if kind in ("image", "document"):
-    media_useful_paths = [
-        "result",
-        "admission",
-        "form",
-        "exam",
-        "admit",
-        "timetable",
-        "schedule",
-        "assignment",
-        "practical",
-        "regional",
-        "order",
-        "circular",
-        "notice",
-        "mercy",
-        "upload",
-        "download",
-        "pdf",
-        "jpg",
-        "jpeg",
-        "png",
-    ]
-    return any(k in combined for k in STUDENT_USEFUL_KEYWORDS) or any(
-        p in combined for p in media_useful_paths
-    )
-  return any(k in combined for k in STUDENT_USEFUL_KEYWORDS)
+
+  has_strict_kw = any(k in combined for k in STRICT_STUDENT_KEYWORDS)
+  if not has_strict_kw:
+    return False
+
+  # On homepage, avoid bare root/category links that don't point to a specific notice/file/update
+  if is_homepage and kind == "link":
+    parsed = urlparse(clean_url(url_str))
+    path = (parsed.path or "/").strip("/")
+    if not path or len(path) < 3:
+      return False
+
+  return True
 
 
 def extract_items_from_page(source_name, page_url):
@@ -332,6 +327,7 @@ def extract_items_from_page(source_name, page_url):
     print(f"[{source_name}] Skipped ({result}) for {page_url}")
     return items
 
+  is_homepage = urlparse(clean_url(page_url)).path.strip("/") == ""
   soup = BeautifulSoup(result.text, "html.parser")
   seen_local = set()
 
@@ -351,10 +347,10 @@ def extract_items_from_page(source_name, page_url):
       title = clean_text(tag.get("title") or tag.get("aria-label") or "")
     if not title or len(title) < 3:
       path_part = parsed.path.split("/")[-1]
-      title = clean_text(re.sub(r"[-_]+", " ", path_part)) or "VMOU Student Update"
+      title = clean_text(re.sub(r"[-_]+", " ", path_part))
 
     kind = classify_file_type(full_url)
-    if not is_student_useful_item(title, full_url, kind):
+    if not is_student_useful_item(title, full_url, kind, is_homepage=is_homepage):
       continue
 
     seen_local.add(full_url)
@@ -387,8 +383,10 @@ def extract_items_from_page(source_name, page_url):
             urlparse(src).path.split("/")[-1].rsplit(".", 1)[0],
         )
     )
-    final_title = alt_text or path_name or "VMOU Student Notice Image"
-    if not is_student_useful_item(final_title, src, "image"):
+    final_title = alt_text or path_name
+    if not is_student_useful_item(
+        final_title, src, "image", is_homepage=is_homepage
+    ):
       continue
 
     seen_local.add(src)
@@ -545,7 +543,9 @@ def main():
       it["id"] = item_id
       new_items.append(it)
 
-  print(f"Total new student-useful VMOU/Regional items detected: {len(new_items)}")
+  print(
+      f"Total new student-useful VMOU/Regional items detected: {len(new_items)}"
+  )
   if not new_items:
     return
 
@@ -570,4 +570,4 @@ def main():
 
 if __name__ == "__main__":
   main()
-          
+    

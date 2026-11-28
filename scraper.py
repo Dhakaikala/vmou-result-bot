@@ -18,6 +18,7 @@ PROMO_FOOTER = "✅ VMOU KOTA की अपडेट सबसे पहले J
 
 STATE_FILE = "last_seen.json"
 
+# 5 core VMOU & Regional sources
 VMOU_SOURCES = [
     {"name": "VMOU Main Home & Notices", "url": "https://www.vmou.ac.in/"},
     {
@@ -25,16 +26,16 @@ VMOU_SOURCES = [
         "url": "https://www.vmou.ac.in/news",
     },
     {
-        "name": "VMOU Online Results Portal",
-        "url": "https://online.vmou.ac.in/result.aspx",
+        "name": "VMOU Examination & Admit Card Updates",
+        "url": "https://www.vmou.ac.in/examination",
     },
     {
-        "name": "VMOU Online Student Portal",
-        "url": "https://online.vmou.ac.in/",
+        "name": "VMOU Assignment & Practical Updates",
+        "url": "https://www.vmou.ac.in/assignments",
     },
     {
-        "name": "RSCIT / RKCL Result Portal",
-        "url": "https://rkcl.vmou.ac.in/",
+        "name": "VMOU Regional Centres Directory & Notices",
+        "url": "https://www.vmou.ac.in/regional-centres",
     },
 ]
 
@@ -62,6 +63,7 @@ DOC_EXTS = (
     ".txt",
     ".csv",
 )
+
 SKIP_IMG_KEYWORDS = (
     "logo",
     "icon",
@@ -78,7 +80,112 @@ SKIP_IMG_KEYWORDS = (
     "spinner",
     "loading",
     "spacer",
+    "banner-bg",
+    "header",
+    "footer",
 )
+
+# Strictly exclude non-student / administrative / junk items
+EXCLUDE_KEYWORDS = [
+    "tender",
+    "e-tender",
+    "etender",
+    "quotation",
+    "auction",
+    "niam",
+    "recruitment",
+    "vacancy",
+    "job opening",
+    "career",
+    "faculty",
+    "professor",
+    "interview",
+    "holiday",
+    "leave",
+    "audit",
+    "finance",
+    "budget",
+    "rti",
+    "privacy",
+    "disclaimer",
+    "sitemap",
+    "copyright",
+    "terms",
+    "login",
+    "signin",
+    "sign-in",
+    "password",
+    "forgot",
+    "निविदा",
+    "टेंडर",
+    "भर्ती",
+    "अवकाश",
+]
+
+# Strictly include student-useful updates (results, admissions, forms, exams, regional orders)
+STUDENT_USEFUL_KEYWORDS = [
+    "result",
+    "results",
+    "admission",
+    "admissions",
+    "form",
+    "forms",
+    "apply",
+    "application",
+    "exam",
+    "examination",
+    "admit",
+    "admit card",
+    "hall ticket",
+    "time table",
+    "timetable",
+    "schedule",
+    "assignment",
+    "assignments",
+    "practical",
+    "practicals",
+    "camp",
+    "regional",
+    "regional centre",
+    "regional center",
+    "order",
+    "orders",
+    "office order",
+    "circular",
+    "notice",
+    "notices",
+    "notification",
+    "mercy",
+    "revaluation",
+    "backlog",
+    "defaulter",
+    "counselling",
+    "counseling",
+    "scholarship",
+    "migration",
+    "degree",
+    "marksheet",
+    "extend",
+    "extended",
+    "last date",
+    "student",
+    "students",
+    "course",
+    "courses",
+    "programme",
+    "program",
+    "परिणाम",
+    "रिजल्ट",
+    "प्रवेश",
+    "आवेदन",
+    "परीक्षा",
+    "असाइनमेंट",
+    "प्रायोगिक",
+    "क्षेत्रीय",
+    "आदेश",
+    "सूचना",
+    "तिथि",
+]
 
 _BOLD_UPPER = "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭"
 _BOLD_LOWER = "𝗮𝗯𝗰𝗱𝗲𝗳𝗴𝗵𝗶𝗷𝗸𝗹𝗺𝗻𝗼𝗽𝗾𝗿𝘀𝘁𝘂𝘃𝘄𝘅𝘆𝘇"
@@ -168,48 +275,6 @@ def fetch_with_retry(url_str, retries=3, timeout=30):
   return last_err
 
 
-def is_vmou_or_regional_link(url_str):
-  u = clean_url(url_str).lower()
-  if not u.startswith(("http://", "https://")):
-    return False
-  parsed = urlparse(u)
-  if not parsed.netloc:
-    return False
-  keywords = [
-      "vmou",
-      "rkcl",
-      "notice",
-      "circular",
-      "order",
-      "exam",
-      "result",
-      "admit",
-      "assignment",
-      "practical",
-      "regional",
-      "jaipur",
-      "jodhpur",
-      "ajmer",
-      "udaipur",
-      "kota",
-      "bikaner",
-      "bharatpur",
-      "mercy",
-      "notification",
-      "timetable",
-      "schedule",
-      ".pdf",
-      ".jpg",
-      ".jpeg",
-      ".png",
-      ".doc",
-      ".docx",
-  ]
-  if "vmou.ac.in" in parsed.netloc:
-    return True
-  return any(k in u for k in keywords)
-
-
 def classify_file_type(url_str, content_type=""):
   lower_u = clean_url(url_str).lower().split("?")[0]
   ct = str(content_type or "").lower()
@@ -223,6 +288,41 @@ def classify_file_type(url_str, content_type=""):
 def is_likely_ui_asset(url_str, alt_text=""):
   combined = f"{clean_url(url_str).lower()} {clean_text(alt_text).lower()}"
   return any(bad in combined for bad in SKIP_IMG_KEYWORDS)
+
+
+def is_student_useful_item(title, url_str, kind):
+  combined = f"{clean_text(title).lower()} {clean_url(url_str).lower()}"
+  if any(bad in combined for bad in EXCLUDE_KEYWORDS):
+    return False
+  # If it's a PDF/document or image, allow if it matches student/regional/notice terms
+  # or is hosted under uploads/notices/circulars/results/admissions/assignments/exams
+  if kind in ("image", "document"):
+    media_useful_paths = [
+        "result",
+        "admission",
+        "form",
+        "exam",
+        "admit",
+        "timetable",
+        "schedule",
+        "assignment",
+        "practical",
+        "regional",
+        "order",
+        "circular",
+        "notice",
+        "mercy",
+        "upload",
+        "download",
+        "pdf",
+        "jpg",
+        "jpeg",
+        "png",
+    ]
+    return any(k in combined for k in STUDENT_USEFUL_KEYWORDS) or any(
+        p in combined for p in media_useful_paths
+    )
+  return any(k in combined for k in STUDENT_USEFUL_KEYWORDS)
 
 
 def extract_items_from_page(source_name, page_url):
@@ -240,24 +340,29 @@ def extract_items_from_page(source_name, page_url):
     full_url = clean_url(urljoin(page_url, href))
     if not full_url or full_url.startswith(("javascript:", "mailto:", "#")):
       continue
-    if not is_vmou_or_regional_link(full_url):
+    parsed = urlparse(full_url)
+    if not parsed.scheme.startswith("http") or not parsed.netloc:
       continue
     if full_url in seen_local:
       continue
-    seen_local.add(full_url)
 
     title = clean_text(tag.get_text(" ", strip=True))
     if not title or len(title) < 3:
       title = clean_text(tag.get("title") or tag.get("aria-label") or "")
     if not title or len(title) < 3:
-      path_part = urlparse(full_url).path.split("/")[-1]
-      title = clean_text(re.sub(r"[-_]+", " ", path_part)) or "VMOU Update"
+      path_part = parsed.path.split("/")[-1]
+      title = clean_text(re.sub(r"[-_]+", " ", path_part)) or "VMOU Student Update"
 
+    kind = classify_file_type(full_url)
+    if not is_student_useful_item(title, full_url, kind):
+      continue
+
+    seen_local.add(full_url)
     items.append({
         "source": source_name,
-        "title": title[:220],
+        "title": title[:200],
         "url": full_url,
-        "kind": classify_file_type(full_url),
+        "kind": kind,
     })
 
   for img in soup.find_all("img"):
@@ -275,55 +380,42 @@ def extract_items_from_page(source_name, page_url):
     alt_text = clean_text(img.get("alt") or img.get("title") or "")
     if is_likely_ui_asset(src, alt_text):
       continue
-    if "vmou.ac.in" in src.lower() or any(
-        w in (src + " " + alt_text).lower()
-        for w in [
-            "notice",
-            "exam",
-            "mercy",
-            "order",
-            "circular",
-            "regional",
-            "result",
-            "assignment",
-            "upload",
-            "media",
-            "news",
-        ]
-    ):
-      seen_local.add(src)
-      path_name = clean_text(
-          re.sub(
-              r"[-_]+",
-              " ",
-              urlparse(src).path.split("/")[-1].rsplit(".", 1)[0],
-          )
-      )
-      final_title = alt_text or path_name or "VMOU Notice Image"
-      items.append({
-          "source": source_name,
-          "title": final_title[:220],
-          "url": src,
-          "kind": "image",
-      })
+    path_name = clean_text(
+        re.sub(
+            r"[-_]+",
+            " ",
+            urlparse(src).path.split("/")[-1].rsplit(".", 1)[0],
+        )
+    )
+    final_title = alt_text or path_name or "VMOU Student Notice Image"
+    if not is_student_useful_item(final_title, src, "image"):
+      continue
 
-  print(f"[{source_name}] Found {len(items)} relevant items.")
+    seen_local.add(src)
+    items.append({
+        "source": source_name,
+        "title": final_title[:200],
+        "url": src,
+        "kind": "image",
+    })
+
+  print(f"[{source_name}] Found {len(items)} student-useful items.")
   return items
 
 
 def build_caption(item):
-  title = clean_text(item.get("title", "VMOU Update"))[:150]
-  source = clean_text(item.get("source", "VMOU"))[:65]
+  title = clean_text(item.get("title", "VMOU Student Update"))[:145]
+  source = clean_text(item.get("source", "VMOU"))[:60]
   url = clean_url(item.get("url", ""))
   kind = item.get("kind", "link")
 
   badge = {
       "image": to_bold("IMAGE NOTICE"),
       "document": to_bold("PDF / DOC"),
-      "link": to_bold("NEW UPDATE"),
-  }.get(kind, to_bold("VMOU UPDATE"))
+      "link": to_bold("DIRECT LINK"),
+  }.get(kind, to_bold("STUDENT UPDATE"))
 
-  header = f"📢 {to_bold('VMOU KOTA ALERT')} • {badge}\n\n"
+  header = f"🎓 {to_bold('VMOU STUDENT ALERT')} • {badge}\n\n"
   footer = f"\n\n{PROMO_FOOTER}"
 
   body_lines = [
@@ -331,7 +423,7 @@ def build_caption(item):
       f"🏛️ {to_bold(source)}",
   ]
   if url:
-    body_lines.append(f"🔗 {url}")
+    body_lines.append(f"🔗 {to_bold('Direct Link')}: {url}")
 
   caption = header + "\n".join(body_lines) + footer
   if len(caption) > 1024:
@@ -441,7 +533,7 @@ def main():
     state["seen_ids"] = list(seen_ids)
     state["seen_urls"] = list(seen_urls)
     save_state(state)
-    print(f"Seeded {seeded} existing items into {STATE_FILE}.")
+    print(f"Seeded {seeded} existing student-useful items into {STATE_FILE}.")
     return
 
   new_items = []
@@ -453,7 +545,7 @@ def main():
       it["id"] = item_id
       new_items.append(it)
 
-  print(f"Total new VMOU/Regional items detected: {len(new_items)}")
+  print(f"Total new student-useful VMOU/Regional items detected: {len(new_items)}")
   if not new_items:
     return
 
@@ -471,7 +563,7 @@ def main():
     state["seen_ids"] = list(seen_ids)
     state["seen_urls"] = list(seen_urls)
     save_state(state)
-    print(f"Done! Sent {posted} VMOU updates to {CHANNEL_USERNAME}.")
+    print(f"Done! Sent {posted} student-useful updates to {CHANNEL_USERNAME}.")
   else:
     print("No updates were posted. Check bot admin rights in @VmouRajasthan.")
 
